@@ -1,0 +1,49 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.env
+*.egg-info/
+dist/
+build/
+.venv/
+venv/
+
+# Node
+node_modules/
+npm-debug.log*
+yarn-error.log*
+.pnp/
+.pnp.js
+package-lock.json
+
+# React build output
+frontend/*/build/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# macOS
+.DS_Store
+
+# IDE
+.vscode/
+.idea/
+
+# Data — large files excluded
+data/raw/
+data/processed/
+data/merged/smart_grid_master_dataset.csv
+
+# Keep tableau exports
+!data/tableau/
+
+# Trained model binaries — too large for GitHub (rf_model.pkl = 114MB)
+# Retrain with: python models/train_models_fixed.py
+models/saved/rf_model.pkl
+models/saved/xgb_model.pkl
+models/saved/iso_forest.pkl
+
+# Env files
+.env
+.env.local

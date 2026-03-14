@@ -1,0 +1,24 @@
+Column,Description,Type,Use_In_Tableau
+timestamp,Timestamp (hourly),DateTime,Date dimension
+year,Year,Integer,Filter
+month,Month (1-12),Integer,Filter
+month_name,Month name,String,Filter
+day,Day of month,Integer,Filter
+hour,Hour (0-23),Integer,X-axis
+day_of_week,Day of week (0-6),Integer,Filter
+day_name,Day name,String,Filter
+grid_demand,Total electricity demand (MW),Float,Measure
+solar,Solar generation (MW),Float,Measure
+wind,Wind generation (MW),Float,Measure
+price,Electricity price (EUR/MWh),Float,Measure
+EV_load,EV charging load (MW),Float,Measure
+prosumer_solar,Distributed solar (kW),Float,Measure
+prosumer_demand,Prosumer demand (kW),Float,Measure
+net_load,Net load = demand - renewables (MW),Float,Measure
+grid_stress,Grid stress = net_load + EV_load (MW),Float,Measure (target)
+predicted_grid_stress,ML predicted grid stress (MW),Float,Measure (prediction)
+renewable_share,Renewable penetration (0-1),Float,Measure
+risk_score,Risk score (0-100),Float,Color/Size
+risk_level,Risk level (LOW/MODERATE/HIGH/CRITICAL),String,Color/Filter
+is_peak_hour,Peak hour indicator (5-9 PM),Boolean,Filter
+is_weekend,Weekend indicator,Boolean,Filter
