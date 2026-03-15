@@ -23,10 +23,11 @@ class ActionPlanner:
         self.environment = environment
         
         # Define candidate actions by risk level
+        # NOTE: load_shedding is NOT in any library - only added via constraint check
         self.action_library = {
             'CRITICAL': [
-                'load_shedding',
                 'activate_battery_storage',
+                'activate_backup_generation',
                 'delay_ev_charging'
             ],
             'HIGH': [
@@ -59,6 +60,18 @@ class ActionPlanner:
         """
         # Get candidate actions for this risk level
         candidates = self.action_library.get(risk_level, ['no_action'])
+        
+        # CRITICAL CONSTRAINT: Load shedding ONLY allowed in true emergencies
+        current_stress = current_state.get('grid_stress', 0)
+        # Use p99 from dataset (73,410 MW) - only 1% of records exceeded this
+        historical_p99 = 73410.0
+        risk_score = (current_stress / historical_p99) * 100
+        
+        # ADD load_shedding ONLY if risk is >90 (approaching historical maximum)
+        # This means grid_stress must exceed ~66,069 MW before load shedding
+        if risk_score >= 90 and risk_level == 'CRITICAL':
+            candidates.append('load_shedding')
+            print(f"⚠️  LOAD SHEDDING ENABLED: Risk {risk_score:.1f}% >= 90%, Stress {current_stress:.0f} MW")
         
         # Add cause-specific actions
         candidates = self._add_cause_specific_actions(candidates, causes)

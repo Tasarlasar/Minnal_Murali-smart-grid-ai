@@ -19,7 +19,6 @@ The Autonomous Grid Stability Engine (AGSE) has been fully implemented according
 ### ✅ Machine Learning Models (100% Complete)
 - [x] XGBoost model (99.94% accuracy)
 - [x] Random Forest model (100% accuracy)
-- [x] Isolation Forest (anomaly detection)
 - [x] Model training pipeline
 - [x] Model persistence (saved models)
 - [x] Feature importance analysis
@@ -92,13 +91,13 @@ The Autonomous Grid Stability Engine (AGSE) has been fully implemented according
                      ▼
 ┌─────────────────────────────────────────────────────────────┐
 │                ML MODELS                                     │
-│  XGBoost | Random Forest | Isolation Forest                 │
+│  XGBoost | Random Forest                                    │
 └────────────────────┬────────────────────────────────────────┘
                      │
                      ▼
 ┌─────────────────────────────────────────────────────────────┐
 │                PREDICTION ENGINE                             │
-│  Grid Stress Prediction | Risk Scoring | Anomaly Detection  │
+│  Grid Stress Prediction | Risk Scoring | Cause Analysis     │
 └────────────────────┬────────────────────────────────────────┘
                      │
                      ▼
@@ -147,7 +146,6 @@ smart-grid-ai/
 │   └── saved/                        # Trained model files
 │       ├── xgb_model.pkl             # XGBoost model
 │       ├── rf_model.pkl              # Random Forest model
-│       ├── iso_forest.pkl            # Isolation Forest
 │       ├── feature_names.pkl         # Feature list
 │       └── metrics.pkl               # Model metrics
 │
@@ -264,11 +262,6 @@ python pipelines/comprehensive_check.py
 - **Performance**: RMSE 39.75, MAE 19.51, R² 1.0000
 - **Features**: 17 input features
 - **Best Model**: Highest accuracy
-
-### Isolation Forest
-- **Purpose**: Anomaly detection
-- **Contamination**: 5%
-- **Use**: Identifies unusual grid states
 
 ---
 

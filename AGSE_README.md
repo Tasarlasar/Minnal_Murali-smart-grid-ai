@@ -63,13 +63,18 @@ Data Pipeline → Feature Engineering → ML Models → Prediction Engine → Re
 
 1. **Data Pipeline** (`pipelines/`)
    - Download, clean, merge datasets
+   - Export to CSV for analysis
+
+2. **Machine Learning Models** (`models/`)
+   - XGBoost (primary prediction model)
+   - Random Forest (backup prediction model)
+   - Feature engineering and validation
    - Feature engineering
    - Data validation
 
 2. **ML Models** (`models/`)
    - XGBoost Regressor (grid stress prediction)
    - Random Forest Regressor (backup model)
-   - Isolation Forest (anomaly detection)
 
 3. **Prediction Engine** (`models/prediction_engine.py`)
    - Real-time predictions

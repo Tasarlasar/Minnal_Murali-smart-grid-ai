@@ -21,8 +21,6 @@ class GridStabilityEngine:
             self.xgb_model = pickle.load(f)
         with open(f'{self.model_path}/rf_model.pkl', 'rb') as f:
             self.rf_model = pickle.load(f)
-        with open(f'{self.model_path}/iso_forest.pkl', 'rb') as f:
-            self.iso_forest = pickle.load(f)
         with open(f'{self.model_path}/feature_names.pkl', 'rb') as f:
             self.feature_names = pickle.load(f)
 
@@ -110,23 +108,29 @@ class GridStabilityEngine:
         return float(self.xgb_model.predict(features)[0])
 
     def calculate_risk_score(self, grid_stress: float, historical_max: float = 73410) -> float:
-        """Map grid stress to 0-100 risk score."""
+        """
+        Map grid stress to 0-100 risk score.
+        Uses actual p99 from dataset (73,410 MW) as the reference maximum.
+        This represents the 99th percentile - only 1% of historical records exceeded this.
+        """
         return float(min(100.0, max(0.0, (grid_stress / historical_max) * 100)))
 
     def classify_risk_level(self, risk_score: float):
-        if risk_score < 60:
+        """
+        Classify risk level based on dataset percentiles:
+        - LOW: < 54% (below median grid_stress of 39,780 MW)
+        - MODERATE: 54-80% (median to p95 of 58,791 MW)
+        - HIGH: 80-90% (p95 to p99 of 65,756 MW)
+        - CRITICAL: > 90% (approaching max of 73,410 MW)
+        """
+        if risk_score < 54:
             return "LOW", "🟢"
-        elif risk_score < 75:
+        elif risk_score < 80:
             return "MODERATE", "🟡"
         elif risk_score < 90:
             return "HIGH", "🟠"
         else:
             return "CRITICAL", "🔴"
-
-    def detect_anomaly(self, state: dict, history: list = None) -> bool:
-        """Return True if current state is anomalous."""
-        features = self.build_features(state, history)
-        return bool(self.iso_forest.predict(features)[0] == -1)
 
     def identify_causes(self, state: dict) -> list:
         """
@@ -204,15 +208,61 @@ class GridStabilityEngine:
     def forecast(self, state: dict, history: list = None, steps: int = 12) -> list:
         """
         Recursively forecast grid stress for the next `steps` steps.
-        Each step is ~5 minutes, so steps=12 covers 1 hour.
+        Each step represents ~5 minutes of real time.
 
-        Returns list of {step_offset, predicted_stress, risk_score, risk_level}
+        Advances hour, solar, wind, and demand realistically each step
+        using the same time-of-day patterns as the real dataset, so the
+        forecast actually diverges from the current state rather than
+        repeating the same prediction.
         """
         predictions = []
         current = dict(state)
-        hist = list(history) if history else []
+        hist    = list(history) if history else []
+
+        base_hour   = int(current.get('hour', datetime.now().hour))
+        base_demand = float(current.get('grid_demand', 55000))
+        base_solar  = float(current.get('solar_generation', 0))
+        base_wind   = float(current.get('wind_generation', 9000))
+
+        # Median solar by hour from real dataset (MW)
+        _solar_by_hour = {
+            0:0, 1:0, 2:0, 3:0, 4:3, 5:652, 6:3334, 7:6897,
+            8:10329, 9:12877, 10:14354, 11:14397, 12:13592,
+            13:11761, 14:8974, 15:5430, 16:2054, 17:140,
+            18:0, 19:0, 20:0, 21:0, 22:0, 23:0,
+        }
+        # Median demand by hour from real dataset (MW)
+        _demand_by_hour = {
+            0:43487, 1:43389, 2:44254, 3:46868, 4:52512, 5:59280,
+            6:63188, 7:64432, 8:65756, 9:66990, 10:66522, 11:65610,
+            12:64266, 13:63094, 14:61706, 15:61342, 16:61218, 17:60985,
+            18:59117, 19:56534, 20:53568, 21:50175, 22:46822, 23:44775,
+        }
+
+        # Scale factor: user's baseline relative to dataset median
+        demand_scale = base_demand / 55092.0
+        solar_scale  = base_solar  / max(_solar_by_hour.get(base_hour, 1), 1)
 
         for i in range(1, steps + 1):
+            # Advance time — each step is 5 minutes, 12 steps = 1 hour
+            future_hour = (base_hour + i // 12) % 24
+            current['hour'] = future_hour
+
+            # Project demand and solar forward using real hourly patterns
+            # scaled to the user's baseline
+            current['grid_demand']      = _demand_by_hour[future_hour] * demand_scale
+            current['solar_generation'] = _solar_by_hour[future_hour]  * solar_scale
+            # Wind is relatively flat — keep near baseline with small drift
+            current['wind_generation']  = base_wind * (1 + np.random.normal(0, 0.02))
+
+            # Recompute derived fields so XGBoost gets consistent features
+            net = current['grid_demand'] - (current['solar_generation'] + current['wind_generation'])
+            current['net_load']       = max(0, net)
+            current['renewable_share'] = (
+                (current['solar_generation'] + current['wind_generation']) / current['grid_demand']
+                if current['grid_demand'] > 0 else 0.0
+            )
+
             try:
                 predicted_stress = self.predict_grid_stress(current, history=hist)
             except Exception:
@@ -222,18 +272,17 @@ class GridStabilityEngine:
             risk_level, _ = self.classify_risk_level(risk_score)
 
             predictions.append({
-                'step_offset': i,
-                'minutes_ahead': i * 5,
+                'step_offset':      i,
+                'minutes_ahead':    i * 5,
+                'hour':             future_hour,
                 'predicted_stress': round(predicted_stress, 1),
-                'risk_score': round(risk_score, 2),
-                'risk_level': risk_level,
+                'risk_score':       round(risk_score, 2),
+                'risk_level':       risk_level,
             })
 
-            # Advance state for next iteration
-            hist.append(current)
+            hist.append(dict(current))
             if len(hist) > 24:
                 hist = hist[-24:]
-            current = dict(current)
             current['grid_stress'] = predicted_stress
 
         return predictions

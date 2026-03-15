@@ -7,3 +7,5 @@ scikit-learn
 xgboost
 streamlit
 plotly
+torch
+numpy

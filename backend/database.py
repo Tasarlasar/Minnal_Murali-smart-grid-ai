@@ -38,6 +38,34 @@ if SQLALCHEMY_AVAILABLE:
         disturbance_active = Column(Boolean, default=False)
 
 
+    class ActionLog(Base):
+        __tablename__ = 'action_logs'
+        id = Column(Integer, primary_key=True, autoincrement=True)
+        timestamp = Column(DateTime, default=datetime.now)
+        action = Column(String(50))
+        action_type = Column(String(20))
+        stress_before = Column(Float)
+        stress_after = Column(Float)
+        risk_before = Column(Float)
+        risk_after = Column(Float)
+        reasoning = Column(String(500))
+        before_state = Column(String(2000))  # JSON string
+        after_state = Column(String(2000))   # JSON string
+        meta_data = Column(String(1000))      # JSON string (renamed from metadata)
+
+
+    class LogSummary(Base):
+        __tablename__ = 'log_summaries'
+        id = Column(Integer, primary_key=True, autoincrement=True)
+        timestamp = Column(DateTime, default=datetime.now)
+        start_time = Column(DateTime)
+        end_time = Column(DateTime)
+        summary_text = Column(String(2000))
+        actions_count = Column(Integer)
+        avg_stress_reduction = Column(Float)
+        log_count = Column(Integer)
+
+
 class Database:
     """Database manager with in-memory fallback"""
 
@@ -75,19 +103,19 @@ class Database:
                     agent_action: str = None):
         record = {
             'timestamp': datetime.now().isoformat(),
-            'time_step': state.get('time_step', 0),
-            'hour': state.get('hour', 0),
-            'grid_demand': state.get('grid_demand', 0),
-            'solar_generation': state.get('solar_generation', 0),
-            'wind_generation': state.get('wind_generation', 0),
-            'ev_load': state.get('ev_load', 0),
-            'net_load': state.get('net_load', 0),
-            'grid_stress': state.get('grid_stress', 0),
-            'renewable_share': state.get('renewable_share', 0),
-            'risk_score': risk_score,
-            'risk_level': risk_level,
-            'agent_action': agent_action,
-            'disturbance_active': state.get('disturbance_active', False),
+            'time_step': int(state.get('time_step', 0)),
+            'hour':      int(state.get('hour', 0)),
+            'grid_demand':        float(state.get('grid_demand', 0)),
+            'solar_generation':   float(state.get('solar_generation', 0)),
+            'wind_generation':    float(state.get('wind_generation', 0)),
+            'ev_load':            float(state.get('ev_load', 0)),
+            'net_load':           float(state.get('net_load', 0)),
+            'grid_stress':        float(state.get('grid_stress', 0)),
+            'renewable_share':    float(state.get('renewable_share', 0)),
+            'risk_score':         float(risk_score),
+            'risk_level':         risk_level,
+            'agent_action':       agent_action,
+            'disturbance_active': bool(state.get('disturbance_active', False)),
         }
 
         # Sanity-check before writing — mirrors DB constraints
@@ -141,3 +169,75 @@ class Database:
                 print(f"DB read error: {e}")
 
         return list(reversed(self._memory_store[-limit:]))
+
+    def store_action_log(self, log_entry: dict):
+        """Store an action log entry."""
+        import json
+        
+        record = {
+            'timestamp': datetime.now(),
+            'action': log_entry.get('action', ''),
+            'action_type': log_entry.get('action_type', ''),
+            'stress_before': float(log_entry.get('stress_before', 0)),
+            'stress_after': float(log_entry.get('stress_after', 0)),
+            'risk_before': float(log_entry.get('risk_before', 0)),
+            'risk_after': float(log_entry.get('risk_after', 0)),
+            'reasoning': log_entry.get('reasoning', '')[:500],
+            'before_state': json.dumps(log_entry.get('before_state', {}))[:2000],
+            'after_state': json.dumps(log_entry.get('after_state', {}))[:2000],
+            'meta_data': json.dumps(log_entry.get('metadata', {}))[:1000],
+        }
+        
+        if self.Session:
+            try:
+                session = self.Session()
+                row = ActionLog(**record)
+                session.add(row)
+                session.commit()
+                session.close()
+            except Exception as e:
+                print(f"Action log DB error: {e}")
+                session.rollback()
+                session.close()
+
+    def store_log_summary(self, summary: dict):
+        """Store a log summary."""
+        record = {
+            'timestamp': datetime.now(),
+            'start_time': summary.get('time_range', {}).get('start'),
+            'end_time': summary.get('time_range', {}).get('end'),
+            'summary_text': summary.get('text', '')[:2000],
+            'actions_count': summary.get('statistics', {}).get('total_actions', 0),
+            'avg_stress_reduction': summary.get('statistics', {}).get('avg_stress_reduction', 0),
+            'log_count': summary.get('log_count', 0),
+        }
+        
+        if self.Session:
+            try:
+                session = self.Session()
+                row = LogSummary(**record)
+                session.add(row)
+                session.commit()
+                session.close()
+            except Exception as e:
+                print(f"Log summary DB error: {e}")
+                session.rollback()
+                session.close()
+
+    def get_recent_summaries(self, limit: int = 10):
+        """Get recent log summaries."""
+        if self.Session:
+            try:
+                session = self.Session()
+                rows = session.query(LogSummary).order_by(
+                    LogSummary.timestamp.desc()
+                ).limit(limit).all()
+                session.close()
+                return [
+                    {c.name: getattr(r, c.name)
+                     for c in LogSummary.__table__.columns}
+                    for r in rows
+                ]
+            except Exception as e:
+                print(f"Summary read error: {e}")
+        return []

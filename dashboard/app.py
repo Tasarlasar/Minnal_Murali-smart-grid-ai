@@ -85,7 +85,6 @@ features_dict = current_data[feature_cols].to_dict()
 predicted_stress = engine_model.predict_grid_stress(features)
 risk_score = engine_model.calculate_risk_score(predicted_stress)
 risk_level, risk_icon = engine_model.classify_risk_level(risk_score)
-is_anomaly = engine_model.detect_anomaly(features)
 causes = engine_model.identify_causes(features_dict)
 
 # Generate recommendations
@@ -112,12 +111,6 @@ with col2:
 with col3:
     st.markdown(f"**Risk Level**")
     st.markdown(f"# {risk_icon} {risk_level}")
-
-with col4:
-    st.metric(
-        "Anomaly Status",
-        "⚠️ ANOMALY" if is_anomaly else "✅ NORMAL"
-    )
 
 st.markdown("---")
 

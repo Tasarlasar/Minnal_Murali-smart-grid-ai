@@ -10,7 +10,7 @@ from sqlalchemy import create_engine
 import os
 import pickle
 from sklearn.model_selection import train_test_split, cross_val_score
-from sklearn.ensemble import RandomForestRegressor, IsolationForest
+from sklearn.ensemble import RandomForestRegressor
 from sklearn.metrics import mean_squared_error, mean_absolute_error, r2_score
 import xgboost as xgb
 import warnings
@@ -102,18 +102,8 @@ print(f"   RMSE: {rmse_rf:.2f}")
 print(f"   MAE: {mae_rf:.2f}")
 print(f"   R²: {r2_rf:.4f}")
 
-# Train Isolation Forest for anomaly detection
-print("\n[5/6] Training Isolation Forest (anomaly detection)...")
-iso_forest = IsolationForest(
-    contamination=0.05,
-    random_state=42,
-    n_jobs=-1
-)
-iso_forest.fit(X_train)
-print(f"✅ Isolation Forest trained")
-
 # Save models
-print("\n[6/6] Saving models...")
+print("\n[5/6] Saving models...")
 os.makedirs('models/saved', exist_ok=True)
 
 with open('models/saved/xgb_model.pkl', 'wb') as f:
@@ -121,9 +111,6 @@ with open('models/saved/xgb_model.pkl', 'wb') as f:
 
 with open('models/saved/rf_model.pkl', 'wb') as f:
     pickle.dump(rf_model, f)
-
-with open('models/saved/iso_forest.pkl', 'wb') as f:
-    pickle.dump(iso_forest, f)
 
 # Save feature names
 with open('models/saved/feature_names.pkl', 'wb') as f:

@@ -39,7 +39,6 @@ STATUS: Production-ready historical data infrastructure
 -------------------------------------------
 ✅ XGBoost Regressor (99.78% R² accuracy)
 ✅ Random Forest Regressor (99.96% R² accuracy)
-✅ Isolation Forest for anomaly detection
 ✅ No data leakage (validated with proper train-test split)
 ✅ Cross-validation confirms generalization
 ✅ Feature importance analysis

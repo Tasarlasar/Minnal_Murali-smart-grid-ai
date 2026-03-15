@@ -151,8 +151,9 @@ class DynamicGridSimulator:
                 # Offset is a fraction of base, not a multiplier
                 offset = base * (np.sin(angle) - 1.0)   # shifts base down at edges
             else:
-                # Night: solar goes to near-zero regardless of base
-                return max(0.0, base * 0.01)
+                # Night: target is near-zero, but let inertia smooth the transition
+                # rather than snapping instantly (which causes a stress spike)
+                offset = -base * 0.95   # pull strongly toward zero, inertia does the rest
 
         elif param == 'wind':
             # Wind slightly higher at night, otherwise flat

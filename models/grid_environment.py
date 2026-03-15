@@ -27,29 +27,30 @@ class GridEnvironment:
         self.step_count = 0
         
         # Action definitions with effects
+        # Effects are calibrated for realistic grid response (conservative changes)
         self.action_effects = {
             'delay_ev_charging': {
-                'ev_load': -0.15,  # Reduce EV load by 15%
+                'ev_load': -0.08,  # Reduce EV load by 8% (conservative)
                 'description': 'Delay non-critical EV charging'
             },
             'activate_battery_storage': {
-                'grid_stress': -0.10,  # Reduce grid stress by 10%
+                'grid_stress': -0.05,  # Reduce grid stress by 5% (moderate)
                 'description': 'Discharge battery storage'
             },
             'dynamic_price_signal': {
-                'grid_demand': -0.08,  # Reduce demand by 8%
+                'grid_demand': -0.04,  # Reduce demand by 4% (mild price signal)
                 'description': 'Increase electricity price'
             },
             'load_shedding': {
-                'grid_demand': -0.20,  # Reduce demand by 20%
-                'description': 'Emergency load shedding'
+                'grid_demand': -0.08,  # Reduce demand by 8% (emergency only, conservative)
+                'description': 'Emergency load shedding (LAST RESORT)'
             },
             'renewable_dispatch': {
-                'solar_generation': 0.05,  # Increase solar by 5%
+                'solar_generation': 0.03,  # Increase solar by 3% (optimization)
                 'description': 'Optimize renewable dispatch'
             },
             'activate_backup_generation': {
-                'grid_stress': -0.15,  # Add conventional generation
+                'grid_stress': -0.08,  # Add conventional generation (moderate)
                 'description': 'Start backup generators'
             },
             'no_action': {
@@ -160,7 +161,10 @@ class GridEnvironment:
         return False
     
     def calculate_risk_score(self, historical_max=73410):
-        """Calculate risk score (0-100) for current state"""
+        """
+        Calculate risk score (0-100) for current state.
+        Uses actual dataset p99 (73,410 MW) as reference.
+        """
         return min(100, (self.state['grid_stress'] / historical_max) * 100)
     
     def reset(self):

@@ -2,12 +2,37 @@
 """
 Autonomous Agent
 Implements the complete agentic loop: PERCEPTION → REASONING → PLANNING → ACTION
+
+Decision-making priority:
+  1. PPO policy (learned) — used when a trained policy exists at models/saved/ppo_policy.pt
+  2. Rule-based ActionPlanner — fallback when policy is not yet trained
+
+This means the system is immediately functional out of the box, and becomes
+genuinely agentic once train_rl.py has been run.
 """
 
+import os
 import time
 from typing import Dict, List, Tuple
 from collections import deque
 import numpy as np
+
+_PPO_MODEL_PATH = os.path.join(os.path.dirname(__file__), 'saved', 'ppo_policy.pt')
+
+
+def _load_ppo_agent():
+    """Try to load the trained PPO policy. Returns None if not available."""
+    if not os.path.exists(_PPO_MODEL_PATH):
+        return None
+    try:
+        from models.ppo_agent import PPOAgent
+        agent = PPOAgent()
+        agent.load(_PPO_MODEL_PATH)
+        return agent
+    except Exception as e:
+        print(f"⚠️  Could not load PPO policy: {e}")
+        return None
+
 
 class AutonomousAgent:
     """
@@ -15,35 +40,26 @@ class AutonomousAgent:
     plans actions, and executes them autonomously
     """
     
-    def __init__(self, prediction_engine, environment, action_planner):
-        """
-        Initialize autonomous agent
-        
-        Args:
-            prediction_engine: GridStabilityEngine instance
-            environment: GridEnvironment instance
-            action_planner: ActionPlanner instance
-        """
+    def __init__(self, prediction_engine, environment, action_planner, ppo_agent=None):
         self.prediction_engine = prediction_engine
-        self.environment = environment
-        self.action_planner = action_planner
-        
-        # Agent modules
+        self.environment       = environment
+        self.action_planner    = action_planner
+
         self.perception = PerceptionModule()
-        self.memory = MemoryModule(max_size=100)
-        self.reasoning = ReasoningModule(prediction_engine)
-        self.planning = PlanningModule(action_planner)
-        self.execution = ExecutionModule(environment)
-        
-        # Agent state
-        self.is_running = False
-        self.step_count = 0
+        self.memory     = MemoryModule(max_size=100)
+        self.reasoning  = ReasoningModule(prediction_engine)
+        self.planning   = PlanningModule(action_planner)
+        self.execution  = ExecutionModule(environment)
+
+        self.is_running         = False
+        self.step_count         = 0
         self.total_actions_taken = 0
-        
-        # Performance tracking
-        self.performance_log = []
+        self.performance_log    = []
+
+        # Accept a pre-loaded PPO agent to avoid disk I/O on every step
+        self._ppo = ppo_agent
     
-    def run_autonomous_loop(self, max_steps=10, risk_threshold=60):
+    def run_autonomous_loop(self, max_steps=10, risk_threshold=54):
         """
         Run the autonomous agent loop
         
@@ -138,42 +154,80 @@ class AutonomousAgent:
             'history': self.environment.get_history()
         }
     
-    def run_single_step(self, risk_threshold=60):
+    def run_single_step(self, risk_threshold=54):
         """
-        Run a single step of the agent loop (for interactive demos)
+        Run a single step of the agent loop.
+
+        If a trained PPO policy is loaded, it selects the action.
+        Otherwise falls back to the rule-based ActionPlanner.
         
-        Returns:
-            dict with step results
+        CRITICAL: Risk threshold applies to BOTH PPO and rule-based paths.
         """
-        # Perception
-        state = self.perception.observe(self.environment)
-        
-        # Memory
+        state          = self.perception.observe(self.environment)
         self.memory.store(state)
-        
-        # Reasoning
         reasoning_result = self.reasoning.analyze(state)
         
-        # Decision & Planning
+        # CRITICAL: Check risk threshold FIRST, before any action selection
         if reasoning_result['risk_score'] < risk_threshold:
-            action_result = {
-                'action': 'no_action',
-                'reasoning': 'Grid stable, monitoring only'
+            return {
+                'state':     state,
+                'reasoning': reasoning_result,
+                'action':    {
+                    'action':    'no_action',
+                    'reasoning': f'Grid stable (risk {reasoning_result["risk_score"]:.1f}% < {risk_threshold}%), monitoring only',
+                },
+                'step':      self.step_count,
+                'mode':      'threshold_gate',
             }
+
+        if self._ppo is not None:
+            # ── PPO path: learned policy selects action ───────────────────
+            try:
+                from models.rl_environment import GridRLEnvironment
+            except ImportError:
+                from rl_environment import GridRLEnvironment
+            rl_env     = GridRLEnvironment(self.environment, self.prediction_engine)
+            obs        = rl_env._obs(state)
+            action_name = self._ppo.select_action_name(obs)
+            
+            # CRITICAL: Filter out load_shedding unless risk >= 90
+            if action_name == 'load_shedding' and reasoning_result['risk_score'] < 90:
+                print(f"⚠️  PPO selected load_shedding but risk {reasoning_result['risk_score']:.1f}% < 90%, using battery instead")
+                action_name = 'activate_battery_storage'
+
+            if action_name == 'no_action':
+                action_result = {
+                    'action':    'no_action',
+                    'reasoning': 'PPO policy: grid conditions do not require intervention',
+                }
+            else:
+                exec_result  = self.execution.execute(action_name)
+                action_result = {
+                    **exec_result,
+                    'reasoning': f'PPO policy selected {action_name} '
+                                 f'(stress reduction: {exec_result.get("stress_reduction", 0):.0f} MW)',
+                    'plan': {
+                        'selected_action':  action_name,
+                        'stress_reduction': exec_result.get('stress_reduction', 0),
+                        'all_evaluations':  [],
+                    }
+                }
         else:
+            # ── Rule-based fallback ───────────────────────────────────────
             plan = self.planning.plan(
                 state,
                 reasoning_result['risk_level'],
-                reasoning_result['causes']
+                reasoning_result['causes'],
             )
             action_result = self.execution.execute(plan['selected_action'])
             action_result['plan'] = plan
-        
+
         return {
-            'state': state,
+            'state':     state,
             'reasoning': reasoning_result,
-            'action': action_result,
-            'step': self.step_count
+            'action':    action_result,
+            'step':      self.step_count,
+            'mode':      'ppo' if self._ppo is not None else 'rule_based',
         }
 
 

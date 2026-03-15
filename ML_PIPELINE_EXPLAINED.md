@@ -72,6 +72,20 @@ target = 'grid_stress'
 
 ---
 
+## Feature Engineering
+
+### Step 3: Feature Engineering
+```
+# Example feature engineering step
+df['renewable_share'] = (df['solar'] + df['wind']) / df['grid_demand']
+```
+
+**What happens:**
+- Creates new features based on existing ones
+- Enhances model's ability to learn patterns
+
+---
+
 ## 🔀 Part 2: Train-Test Split
 
 ### Temporal Split Strategy
@@ -834,15 +848,13 @@ risk_level = engine.classify_risk_level(risk_score)
    ↓
 5. Train Random Forest (200 trees, parallel)
    ↓
-6. Train Isolation Forest (anomaly detection)
+6. Evaluate Models (RMSE, MAE, R²)
    ↓
-7. Evaluate Models (RMSE, MAE, R²)
+7. Cross-Validate (5-fold time-series)
    ↓
-8. Cross-Validate (5-fold time-series)
+8. Save Models (pickle files)
    ↓
-9. Save Models (pickle files)
-   ↓
-10. Deploy (prediction engine)
+9. Deploy (prediction engine)
 ```
 
 ### Key Takeaways
@@ -859,7 +871,6 @@ risk_level = engine.classify_risk_level(risk_score)
 |-------|---------|------|-----|--------|
 | XGBoost | 0.9978 | 588.44 | 355.38 | ✅ Good |
 | Random Forest | 0.9996 | 248.90 | 93.76 | ⭐ Best |
-| Isolation Forest | - | - | - | ✅ Ready |
 
 **Recommendation:** Use Random Forest for production predictions.
 
